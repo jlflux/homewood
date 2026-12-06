@@ -24,7 +24,7 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
   const hemi=new HemisphericLight('sky',new Vector3(0,1,0),scene);hemi.intensity=.55;hemi.groundColor=color('#59685c');hemi.diffuse=color('#e4ecf1');
   const sun=new DirectionalLight('sun',new Vector3(-.7,-1,.55),scene);sun.position=new Vector3(22,34,-27);sun.diffuse=color('#ffe9d1');sun.intensity=.86;
-  const shadows=new ShadowGenerator(mobile?1024:2048,sun);if(engine.webGLVersion>1)shadows.usePercentageCloserFiltering=true;else shadows.usePoissonSampling=true;shadows.bias=.0008;shadows.normalBias=.025;shadows.darkness=.20;sun.shadowMinZ=1;sun.shadowMaxZ=120;
+  const shadows=new ShadowGenerator(mobile?1024:2048,sun);if(engine.webGLVersion>1)shadows.usePercentageCloserFiltering=true;else shadows.usePoissonSampling=true;shadows.bias=.0008;shadows.normalBias=.025;shadows.setDarkness(.20);sun.shadowMinZ=1;sun.shadowMaxZ=120;
   const rand=rng(1957);const obstacles:Obstacle[]=[];const batches=new Map<StandardMaterial,Mesh[]>();const cast:Mesh[]=[];
   const mat=(name:string,hex:string,emissive?:string)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=color(hex);m.specularColor=new Color3(.035,.035,.035);if(emissive)m.emissiveColor=color(emissive);return m;};
   const bark=mat('bark','#655344'),leaf=[mat('leaf fern','#466846'),mat('leaf pine','#345642'),mat('leaf oak','#70814f'),mat('leaf canopy','#547344')],grass=[mat('grass light','#829457'),mat('grass dark','#506c42')],rock=mat('stone','#85867a'),cream=mat('plaster','#e2d3b6'),wood=mat('wood','#926d4e'),trim=mat('trim','#544435'),roof=mat('weathered terracotta','#95543e'),roofEdge=mat('roof edge','#643d33'),glass=mat('window','#d9b780','#3c2919'),waterMat=mat('water','#477f82'),waterLine=mat('water shimmer','#a8c9c3'),flower=[mat('flower cream','#e6dcc4'),mat('flower rose','#ba827b'),mat('flower lavender','#9385a4')],soil=mat('garden soil','#6c5540');
@@ -144,7 +144,7 @@ h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.
   function walkable(x:number,z:number){
     if(Math.abs(x)>MAP_LIMIT||Math.abs(z)>MAP_LIMIT)return false;
     const dock=x>=5.7&&x<=13.5&&Math.abs(z-7)<.94;
-    if(!dock&&heightAt(x,z)<LAKE.level+.12)return false;
+    if(!dock&&lakeDistance(x,z)<1.22&&heightAt(x,z)<LAKE.level+.12)return false;
     if(Math.abs(x-hx)<2.85&&Math.abs(z-hz)<2.4)return false;
     return !obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+.25);
   }
