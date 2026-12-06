@@ -16,3 +16,37 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - run: npm install --no-save --no-audit --no-fund playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Browser startup smoke test
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/homewood-preview.log 2>&1 &
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          const browser = await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+          try {
+            const page = await browser.newPage({viewport:{width:1280,height:720}});
+            const errors=[];
+            page.on('pageerror',error=>errors.push(error.message));
+            page.on('console',message=>{if(message.type()==='error')console.log('Browser:',message.text());});
+            await page.goto('http://127.0.0.1:4173',{waitUntil:'networkidle',timeout:60000});
+            await page.locator('.brand').waitFor({state:'visible',timeout:60000}).catch(async error=>{
+              throw new Error('Game failed to start: '+await page.locator('body').innerText()+'; '+errors.join('; '));
+            });
+            await page.waitForTimeout(1500);
+            await page.keyboard.down('w');
+            await page.waitForTimeout(900);
+            await page.keyboard.up('w');
+            await page.waitForTimeout(5500);
+            const position=await page.evaluate(()=>JSON.parse(localStorage.getItem('homewood.meadow.v1')||'null'));
+            if(!position || Math.hypot(position.x+8,position.z+8)<.1)throw new Error('Movement or saving failed: '+JSON.stringify(position));
+            if(errors.length)throw new Error(errors.join('; '));
+            await page.screenshot({path:'homewood-smoke.png'});
+            console.log('Homewood started, rendered, accepted movement and saved position.');
+          } finally {await browser.close();}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: homewood-smoke
+          path: homewood-smoke.png
