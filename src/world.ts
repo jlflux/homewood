@@ -107,8 +107,9 @@ h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.
   }
   for(let i=0;i<2;i++){const m=meadowDetails(scene,'meadow grass '+i,patches[i]);m.material=grass[i];m.isPickable=false;m.receiveShadows=true;}
   // Reed beds and shoreline stones frame the lake rather than leaving a bare disc.
-  for(let i=0;i<85;i++){const a=rand()*Math.PI*2,d=1.10+rand()*.09,x=LAKE.x+Math.cos(a)*LAKE.rx*d,z=LAKE.z+Math.sin(a)*LAKE.rz*d;if(x<14&&Math.abs(z-7)<2)continue;const y=heightAt(x,z);if(y<LAKE.level-.24)continue;patches[0].push({x,y,z,size:.55+rand()*.36,seed:931+i});}
-  const reeds=meadowDetails(scene,'reeds',patches[0].slice(-85));reeds.material=grass[1];reeds.isPickable=false;
+  const reedPoints:typeof patches[0]=[];
+  for(let i=0;i<85;i++){const a=rand()*Math.PI*2,d=1.10+rand()*.09,x=LAKE.x+Math.cos(a)*LAKE.rx*d,z=LAKE.z+Math.sin(a)*LAKE.rz*d;if(x<14&&Math.abs(z-7)<2)continue;const y=heightAt(x,z);if(y<LAKE.level-.24)continue;reedPoints.push({x,y,z,size:.55+rand()*.36,seed:931+i});}
+  const reeds=meadowDetails(scene,'reeds',reedPoints);reeds.material=grass[1];reeds.isPickable=false;
   // Merge scenery by material, keeping shadow casters separate from tiny decoration.
   const castSet=new Set(cast);
   for(const list of batches.values()){for(const shadow of [true,false]){const subset=list.filter(m=>castSet.has(m)===shadow);if(!subset.length)continue;let merged:Mesh|null=null;try{if(subset.length>1)merged=Mesh.MergeMeshes(subset,false,true,undefined,false,false);}catch(error){console.warn('Homewood: scenery batch could not be merged; keeping individual meshes',error);}if(merged){for(const original of subset)original.dispose();merged.isPickable=false;merged.receiveShadows=true;if(shadow)shadows.addShadowCaster(merged);}else{for(const original of subset){original.receiveShadows=true;if(shadow)shadows.addShadowCaster(original);}}}}

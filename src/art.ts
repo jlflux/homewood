@@ -45,7 +45,7 @@ export function paintedTexture(scene:Scene,kind:'ground'|'bark'|'wood'|'roof'|'p
 
 export function meadowDetails(scene:Scene,name:string,points:{x:number;y:number;z:number;size:number;seed:number}[]):Mesh {
   const p:number[]=[],u:number[]=[],ix:number[]=[],normals:number[]=[];
-  const triangle=(a:number[],b:number[],c:number[])=>{const k=p.length/3;p.push(...a,...b,...c);u.push(0,0,1,0,.5,1);ix.push(k,k+1,k+2,k+2,k+1,k);};
+  const triangle=(a:number[],b:number[],c:number[])=>{const k=p.length/3;p.push(...a,...b,...c);u.push(0,0,1,0,.5,1);ix.push(k,k+1,k+2);};
   for(const point of points){const {x,y,z,size}=point,r=rng(point.seed);for(let j=0;j<7;j++){
     const a=r()*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a),px=x+(r()-.5)*size,pz=z+(r()-.5)*size,hh=size*(.35+r()*.6),width=size*(.10+r()*.08);
     const l=[px-dz*width,y,pz+dx*width],rr=[px+dz*width,y,pz-dx*width],ml=[px-dz*width*.42+dx*hh*.23,y+hh*.55,pz+dx*width*.42+dz*hh*.23],mr=[px+dz*width*.42+dx*hh*.23,y+hh*.55,pz-dx*width*.42+dz*hh*.23],tip=[px+dx*hh*.48,y+hh,pz+dz*hh*.48];
