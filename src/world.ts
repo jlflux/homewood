@@ -2,7 +2,9 @@ import { ArcRotateCamera, Color3, Color4, DirectionalLight, Engine, HemisphericL
 import { heightAt, lakeDistance, pathDistance, MAP_LIMIT, HOME, SPAWN, LAKE, rng } from './terrain';
 import { MeadowAudio } from './audio';
 import { legPose } from './gait';
-import { profile, paintedTexture, meadowDetails, type Ring } from './art';
+import { createPlants, type Plant, type PlantKind } from './vegetation';
+import { createLake } from './water';
+import { profile, paintedTexture, type Ring } from './art';
 
 export interface World { move(x:number,y:number):void; zoom(amount:number):void; home():void; sound(on:boolean):Promise<boolean>; dispose():void; }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -17,21 +19,22 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/(mobile?1.25:1.6)));
   const scene=new Scene(engine);
   scene.clearColor=new Color4(.64,.75,.77,1);
-  scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=43;scene.fogEnd=115;scene.fogColor=color('#aebfc2');
-  scene.ambientColor=color('#777e74');
+  scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=22;scene.fogEnd=88;scene.fogColor=color('#aebfc2');
+  scene.ambientColor=color('#828a79');
+  scene.imageProcessingConfiguration.contrast=1.09;scene.imageProcessingConfiguration.exposure=1.04;
   const camera=new ArcRotateCamera('camera',-1.34,1.02,mobile?10:13,new Vector3(SPAWN.x,1.2,SPAWN.z),scene);
   camera.lowerRadiusLimit=6;camera.upperRadiusLimit=29;camera.lowerBetaLimit=.43;camera.upperBetaLimit=1.18;
   camera.panningSensibility=0;camera.wheelDeltaPercentage=.025;camera.pinchDeltaPercentage=.007;camera.inertia=.75;camera.minZ=.15;camera.maxZ=160;
   camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
   const hemi=new HemisphericLight('sky',new Vector3(0,1,0),scene);hemi.intensity=.55;hemi.groundColor=color('#59685c');hemi.diffuse=color('#e8f1ef');
-  const sun=new DirectionalLight('sun',new Vector3(-.7,-1,.55),scene);sun.position=new Vector3(22,34,-27);sun.diffuse=color('#ffe1b5');sun.intensity=.86;
-  const shadows=new ShadowGenerator(mobile?1024:2048,sun);if(engine.webGLVersion>1)shadows.usePercentageCloserFiltering=true;else shadows.usePoissonSampling=true;shadows.bias=.0008;shadows.normalBias=.025;shadows.setDarkness(.20);sun.shadowMinZ=1;sun.shadowMaxZ=120;
+  const sun=new DirectionalLight('sun',new Vector3(-.85,-.80,.65),scene);sun.position=new Vector3(22,34,-27);sun.diffuse=color('#ffe1b5');sun.intensity=.86;
+  const shadows=new ShadowGenerator(mobile?1024:2048,sun);if(engine.webGLVersion>1)shadows.usePercentageCloserFiltering=true;else shadows.usePoissonSampling=true;shadows.bias=.0008;shadows.normalBias=.025;shadows.setDarkness(.32);sun.shadowMinZ=1;sun.shadowMaxZ=120;
   const rand=rng(1957);const obstacles:Obstacle[]=[];const batches=new Map<StandardMaterial,Mesh[]>();const cast:Mesh[]=[];
   const mat=(name:string,hex:string,emissive?:string)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=color(hex);m.specularColor=new Color3(.035,.035,.035);if(emissive)m.emissiveColor=color(emissive);return m;};
   const bark=mat('bark','#655344'),leaf=[mat('leaf fern','#466846'),mat('leaf pine','#345642'),mat('leaf oak','#70814f'),mat('leaf canopy','#547344')],grass=[mat('grass light','#819951'),mat('grass dark','#647d49')],rock=mat('stone','#85867a'),cream=mat('plaster','#e2d3b6'),wood=mat('wood','#926d4e'),trim=mat('trim','#544435'),roof=mat('weathered terracotta','#95543e'),roofEdge=mat('roof edge','#643d33'),glass=mat('window','#d9b780','#3c2919'),waterMat=mat('water','#477f82'),waterLine=mat('water shimmer','#a8c9c3'),flower=[mat('flower cream','#e6dcc4'),mat('flower rose','#ba827b'),mat('flower lavender','#9385a4')],soil=mat('garden soil','#6c5540');
   const texture=(m:StandardMaterial,kind:Parameters<typeof paintedTexture>[1],scale=1)=>{const tex=paintedTexture(scene,kind);tex.uScale=scale;tex.vScale=scale;m.diffuseTexture=tex;return tex;};
   texture(bark,'bark');texture(wood,'wood');texture(trim,'wood');texture(cream,'plaster');texture(roof,'roof',2);texture(rock,'stone');texture(soil,'ground',2);
-  const waterTexture=texture(waterMat,'water',5);waterMat.specularColor=color('#708b89');waterMat.specularPower=35;waterMat.emissiveColor=color('#172d2d');
+  // The lake uses its own depth-aware reflective material.
   waterLine.alpha=.45;waterLine.disableLighting=true;
   for(const m of [...leaf,...grass])m.backFaceCulling=false;
   for(const m of grass)m.emissiveColor=color('#15200d');
@@ -43,11 +46,10 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   // Sculpted landscape, with softly varying grass, sand and paths painted into the vertex colors.
   const terrain=MeshBuilder.CreateGround('meadow',{width:100,height:100,subdivisions:140,updatable:true},scene);
   const positions=terrain.getVerticesData(VertexBuffer.PositionKind)!;const indices=terrain.getIndices()!;const colors:number[]=[];const normals:number[]=[];
-  for(let i=0;i<positions.length;i+=3){const x=positions[i],z=positions[i+2];positions[i+1]=heightAt(x,z);const v=.5+.22*Math.sin(x*.45)*Math.cos(z*.27)+.07*rand();let c=Color3.Lerp(color('#526e40'),color('#879756'),clamp(v,0,1));const p=pathDistance(x,z);if(p<1.4)c=Color3.Lerp(c,color('#af9270'),clamp((1.4-p)/.62,0,1));const l=lakeDistance(x,z);if(l>.93&&l<1.24)c=Color3.Lerp(c,color('#a49b7b'),clamp(1-Math.abs(l-1.08)/.16,0,1));colors.push(c.r,c.g,c.b,1);}
+  for(let i=0;i<positions.length;i+=3){const x=positions[i],z=positions[i+2];positions[i+1]=heightAt(x,z);const v=.5+.22*Math.sin(x*.45)*Math.cos(z*.27)+.07*rand();const moss=.20*Math.sin(x*.72+Math.sin(z*.44))*Math.cos(z*.61);let c=Color3.Lerp(color('#4f7040'),color('#92a363'),clamp(v+moss,0,1));const p=pathDistance(x,z);if(p<1.4)c=Color3.Lerp(c,color('#af9270'),clamp((1.4-p)/.62,0,1));const l=lakeDistance(x,z);if(l>.93&&l<1.24)c=Color3.Lerp(c,color('#a49b7b'),clamp(1-Math.abs(l-1.08)/.16,0,1));colors.push(c.r,c.g,c.b,1);}
   VertexData.ComputeNormals(positions,indices,normals);terrain.updateVerticesData(VertexBuffer.PositionKind,positions);terrain.updateVerticesData(VertexBuffer.NormalKind,normals);terrain.setVerticesData(VertexBuffer.ColorKind,colors);
   const groundMaterial=mat('ground','#ffffff');texture(groundMaterial,'ground',24);terrain.material=groundMaterial;terrain.receiveShadows=true;terrain.isPickable=false;
-  const lake=MeshBuilder.CreateDisc('lake',{radius:1,tessellation:72,sideOrientation:Mesh.DOUBLESIDE},scene);lake.rotation.x=Math.PI/2;lake.scaling.set(LAKE.rx*1.17,LAKE.rz*1.17,1);place(lake,waterMat,LAKE.x,LAKE.level,LAKE.z,false,false);
-  const ripples:Mesh[]=[];for(let i=0;i<25;i++){const a=rand()*Math.PI*2,r=Math.sqrt(rand())*.79;const x=LAKE.x+Math.cos(a)*LAKE.rx*r,z=LAKE.z+Math.sin(a)*LAKE.rz*r;const m=box('ripple',waterLine,x,LAKE.level+.017,z,.45+rand()*1.6,.008,.045,false,false);ripples.push(m);}
+  const lake=createLake(scene,mobile);
   // Cottage faces the path. Gabled roof, exposed beams, shutters, chimney and porch.
   const hx=HOME.x,hz=HOME.z,base=heightAt(hx,hz);const h=(n:string,m:StandardMaterial,x:number,y:number,z:number,w:number,hh:number,d:number)=>box(n,m,hx+x,base+y,hz+z,w,hh,d);
   h('foundation',rock,0,.14,0,5.4,.28,4.6);h('walls',cream,0,1.48,0,5,2.5,4.2);
@@ -99,20 +101,24 @@ h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.
   const clear=(x:number,z:number)=>Math.hypot(x-hx,z-hz)>8&&Math.hypot(x-SPAWN.x,z-SPAWN.z)>5&&pathDistance(x,z)>2.1&&lakeDistance(x,z)>1.28;
   for(let i=0;i<230;i++){const x=(rand()-.5)*96,z=(rand()-.5)*96;if(!clear(x,z)||Math.hypot(x,z)<17&&rand()<.8)continue;if(obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<2.4))continue;tree(x,z,1.0+rand()*1.8,rand()>.42);}
   for(let i=0;i<65;i++){const x=(rand()-.5)*86,z=(rand()-.5)*86;if(!clear(x,z))continue;const s=.35+rand()*.9;shaped('weathered stone',rock,x,heightAt(x,z)-.04,z,[[0,s*.55,s*.42],[s*.18,s*.68,s*.52],[s*.49,s*.44,s*.38],[s*.58,s*.20,s*.18,s*.07],[s*.61,0,0]],7,.55);obstacles.push({x,z,r:s*.50});}
-  // Clustered meadow grass. Thousands of tapered leaf blades combined in two meshes.
-  const patches:[{x:number;y:number;z:number;size:number;seed:number}[],{x:number;y:number;z:number;size:number;seed:number}[]]=[[],[]];
-  for(let i=0;i<(mobile?2200:4800);i++){
-    const near=i%3!==0;const x=near?-8+(rand()-.5)*42:(rand()-.5)*91,z=near?-4+(rand()-.5)*42:(rand()-.5)*91;
-    const y=heightAt(x,z);if(pathDistance(x,z)<1.23||lakeDistance(x,z)<1.18||(Math.abs(x-hx)<3.4&&Math.abs(z-hz)<4.5))continue;
-    const density=.45+.35*Math.sin(x*.73+Math.cos(z*.31))*Math.cos(z*.63);if(rand()>density+.18)continue;
-    const size=.17+rand()*.24;patches[i%2].push({x,y:y+.012,z,size,seed:i*193+13});
-    if(i%16===0){const stem=box('flower stem',grass[1],x,y+.15,z,.022,.30,.022,true,false);stem.rotation.z=.10;const petal=flower[i%3];for(let k=0;k<4;k++){const a=k*Math.PI/2;const m=box('wildflower petal',petal,x+Math.cos(a)*.055,y+.30,z+Math.sin(a)*.055,.085,.025,.065,true,false);m.rotation.y=-a;}box('flower centre',glass,x,y+.32,z,.055,.035,.055,true,false);}
+  // Layered, painted vegetation: the ground cover sits underneath dense grass cards,
+  // fern beds and wildflowers. A shared atlas per species avoids thousands of separate meshes.
+  const plantSets:Record<PlantKind,Plant[]>={grass:[],fern:[],clover:[],flowers:[],reeds:[]};
+  const floraRng=rng(19772);
+  const plantsAllowed=(x:number,z:number)=>Math.abs(x)<46&&Math.abs(z)<46&&pathDistance(x,z)>1.12&&lakeDistance(x,z)>1.13&&!(Math.abs(x-hx)<3.6&&Math.abs(z-hz)<4.7)&&!(x<hx-2.7&&x>hx-6.5&&Math.abs(z-hz)<2.4);
+  function add(kind:PlantKind,x:number,z:number,size:number){if(plantsAllowed(x,z))plantSets[kind].push({x,z,size,seed:Math.floor(floraRng()*1e8)});}
+  for(let i=0;i<(mobile?230:430);i++){
+    const near=i%4!==0,x=near?hx+(floraRng()-.5)*47:(floraRng()-.5)*90,z=near?hz+(floraRng()-.5)*47:(floraRng()-.5)*90;
+    const radius=1.1+floraRng()*2.0;
+    for(let k=0;k<(mobile?11:16);k++){const a=floraRng()*Math.PI*2,d=Math.sqrt(floraRng())*radius,xx=x+Math.cos(a)*d,zz=z+Math.sin(a)*d;
+      add('grass',xx,zz,.61+floraRng()*.52);if(k%3===0)add('clover',xx,zz,.48+floraRng()*.62);}
+    if(i%4===0)for(let k=0;k<5;k++)add('flowers',x+(floraRng()-.5)*1.8,z+(floraRng()-.5)*1.8,.43+floraRng()*.3);
+    if(i%5===0)for(let k=0;k<3;k++)add('fern',x+(floraRng()-.5)*1.6,z+(floraRng()-.5)*1.6,.72+floraRng()*.65);
   }
-  for(let i=0;i<2;i++){const m=meadowDetails(scene,'meadow grass '+i,patches[i]);m.material=grass[i];m.isPickable=false;m.receiveShadows=true;}
-  // Reed beds and shoreline stones frame the lake rather than leaving a bare disc.
-  const reedPoints:typeof patches[0]=[];
-  for(let i=0;i<85;i++){const a=rand()*Math.PI*2,d=1.10+rand()*.09,x=LAKE.x+Math.cos(a)*LAKE.rx*d,z=LAKE.z+Math.sin(a)*LAKE.rz*d;if(x<14&&Math.abs(z-7)<2)continue;const y=heightAt(x,z);if(y<LAKE.level-.24)continue;reedPoints.push({x,y,z,size:.55+rand()*.36,seed:931+i});}
-  const reeds=meadowDetails(scene,'reeds',reedPoints);reeds.material=grass[1];reeds.isPickable=false;
+  // Meadow edges and cottage garden intentionally framed with herbs and wildflowers.
+  for(let i=0;i<110;i++){const x=-8+(floraRng()-.5)*16,z=-8+(floraRng()-.5)*10;if(pathDistance(x,z)>1.15&&pathDistance(x,z)<3.1){add('grass',x,z,.65+floraRng()*.42);if(i%3===0)add('flowers',x,z,.48);}}
+  for(let i=0;i<65;i++){const a=floraRng()*Math.PI*2,d=1.08+floraRng()*.10,x=LAKE.x+Math.cos(a)*LAKE.rx*d,z=LAKE.z+Math.sin(a)*LAKE.rz*d;if(x<14&&Math.abs(z-7)<2.0)continue;if(heightAt(x,z)<LAKE.level-.13)continue;plantSets.reeds.push({x,z,size:.65+floraRng()*.53,seed:i*37+931});}
+  const vegetation=(Object.keys(plantSets) as PlantKind[]).map(kind=>createPlants(scene,kind,plantSets[kind],mobile));
   // Authored understory and a few homestead details, deliberately clustered instead of scattered.
   for(let i=0;i<34;i++){const a=rand()*Math.PI*2,d=8+rand()*20,x=hx+Math.cos(a)*d,z=hz+Math.sin(a)*d;if(!clear(x,z))continue;const y=heightAt(x,z),s=.35+rand()*.35;for(let k=0;k<3;k++){const a=k*2.39;shaped('understory shrub',leaf[(i+k)%4],x+Math.cos(a)*s*.38,y,z+Math.sin(a)*s*.38,[[0,.12,.12],[s*.26,s*.53,s*.45],[s*.64,s*.42,s*.37],[s,0,0]],9,.48,false);}}
   for(let i=0;i<5;i++){const x=hx+2.95+i*.19,z=hz-1.5+i*.36,y=heightAt(x,z);shaped('cottage herb',leaf[2],x,y,z,[[0,.07,.07],[.16,.20,.18],[.34,.12,.10],[.43,0,0]],8,.5,false);}
@@ -121,6 +127,8 @@ h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.
   // Merge scenery by material, keeping shadow casters separate from tiny decoration.
   const castSet=new Set(cast);
   for(const list of batches.values()){for(const shadow of [true,false]){const subset=list.filter(m=>castSet.has(m)===shadow);if(!subset.length)continue;let merged:Mesh|null=null;try{if(subset.length>1)merged=Mesh.MergeMeshes(subset,false,true,undefined,false,false);}catch(error){console.warn('Homewood: scenery batch could not be merged; keeping individual meshes',error);}if(merged){for(const original of subset)original.dispose();merged.isPickable=false;merged.receiveShadows=true;if(shadow)shadows.addShadowCaster(merged);}else{for(const original of subset){original.receiveShadows=true;if(shadow)shadows.addShadowCaster(original);}}}}
+  // Reflect the world itself, excluding the transparent vegetation and water surfaces.
+  lake.mirror.renderList=scene.meshes.filter(m=>m!==lake.mesh&&m.name!=='water highlights'&&!m.name.includes('meadow layer')&&m.isEnabled());
   // Tailored, tapered human silhouette; overlapping joint rings instead of floating spheres.
   const player=new TransformNode('player',scene),body=new TransformNode('body',scene);body.parent=player;
   const skin=mat('skin','#cda07c'),shirt=mat('shirt','#627d72'),pants=mat('pants','#4d5a65'),shoe=mat('shoe','#514035'),hair=mat('hair','#4d3a30'),hat=mat('hat','#b29b6d'),eyes=mat('eyes','#352e29'),strap=mat('canvas strap','#9b805c');
@@ -160,6 +168,19 @@ h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.
   for(let i=0;i<3;i++)detail('jacket button',trim,.027,1.15+i*.10,.185,.025,.025,.014);
   detail('chest pocket',shirt,-.12,1.25,.185,.13,.10,.023);
   detail('pocket flap',strap,-.12,1.30,.197,.14,.025,.02);
+  // Independent pelvis, chest and head pivots. The upper body counter-rotates
+  // around the waist, not around the character's feet.
+  const pelvis=new TransformNode('pelvis',scene);pelvis.parent=body;pelvis.position.y=.93;
+  const chest=new TransformNode('chest',scene);chest.parent=body;chest.position.y=.96;
+  const headPivot=new TransformNode('head pivot',scene);headPivot.parent=chest;headPivot.position.y=.51;
+  const headNames=new Set(['neck','face','cropped hair','eye','eyebrow','nose','felt hat brim','felt hat crown','hat band']);
+  for(const child of body.getChildren()){if(!(child instanceof Mesh))continue;
+    if(headNames.has(child.name)){child.parent=headPivot;child.position.y-=1.47;}
+    else if(['trousers waist','belt','buckle'].includes(child.name)){child.parent=pelvis;child.position.y-=.93;}
+    else{child.parent=chest;child.position.y-=.96;}
+  }
+  for(const leg of legs){leg.parent=pelvis;leg.position.y=0;}
+  for(const arm of arms){arm.parent=chest;arm.position.y-=.96;}
   function walkable(x:number,z:number){
     if(Math.abs(x)>MAP_LIMIT||Math.abs(z)>MAP_LIMIT)return false;
     const dock=x>=5.7&&x<=13.5&&Math.abs(z-7)<.94;
@@ -187,7 +208,7 @@ h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.
     let z=touchY+(keys.has('w')||keys.has('arrowup')?1:0)-(keys.has('s')||keys.has('arrowdown')?1:0);
     const magnitude=Math.hypot(x,z);if(magnitude>1){x/=magnitude;z/=magnitude;}
     const forward=new Vector3(-Math.cos(camera.alpha),0,-Math.sin(camera.alpha));const right=new Vector3(forward.z,0,-forward.x);
-    const movement=forward.scale(z).add(right.scale(x));const speed=keys.has('shift')?3.5:2.05;
+    const movement=forward.scale(z).add(right.scale(x));const speed=keys.has('shift')?4.45:2.90;
     const response=1-Math.exp(-dt*(magnitude>.04?12:17));
     velocityX+=(movement.x*speed-velocityX)*response;velocityZ+=(movement.z*speed-velocityZ)*response;
     const pos=player.position,oldX=pos.x,oldZ=pos.z;
@@ -196,25 +217,31 @@ h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.
     const actualSpeed=Math.hypot(pos.x-oldX,pos.z-oldZ)/Math.max(dt,.001);
     if(actualSpeed>.035){const yaw=Math.atan2(pos.x-oldX,pos.z-oldZ),diff=Math.atan2(Math.sin(yaw-player.rotation.y),Math.cos(yaw-player.rotation.y));player.rotation.y+=diff*(1-Math.exp(-dt*14));}
     player.position.y=playerHeight(pos.x,pos.z);
-    const cadence=1.0+Math.min(1.65,actualSpeed*.45),stride=Math.min(.39,actualSpeed*.60/(2*cadence));
-    gaitBlend+=(Math.min(1,actualSpeed/.9)-gaitBlend)*(1-Math.exp(-dt*10));
+    const cadence=1.15+Math.min(1.95,actualSpeed*.53),stride=Math.min(.43,actualSpeed*.60/(2*cadence));
+    gaitBlend+=(Math.min(1,actualSpeed/1.2)-gaitBlend)*(1-Math.exp(-dt*10));
     if(actualSpeed>.035)step=(step+dt*cadence)%1;
-    const bob=.048*(1-gaitBlend)+(-.032+.022*Math.cos(step*Math.PI*4))*gaitBlend;
-    body.position.y=bob+Math.sin(elapsed*1.7)*.006*(1-gaitBlend);
-    body.rotation.z=Math.sin(step*Math.PI*2)*.026*gaitBlend;
-    body.rotation.y=Math.sin(step*Math.PI*2)*.045*gaitBlend;
+    const swing=Math.sin(step*Math.PI*2),counter=Math.cos(step*Math.PI*2);
+    // Higher hips and shorter swing-foot lift remove the crouching look.
+    const standingHeight=.042;
+    const bob=standingHeight*(1-gaitBlend)+(.006-.035*Math.cos(step*Math.PI*4))*gaitBlend;
+    body.position.y=bob+Math.sin(elapsed*1.7)*.007*(1-gaitBlend);
+    body.position.x=swing*.035*gaitBlend;
+    pelvis.rotation.y=swing*.13*gaitBlend;pelvis.rotation.z=counter*.036*gaitBlend;
+    chest.rotation.y=-swing*.20*gaitBlend;chest.rotation.z=-counter*.06*gaitBlend;
+    chest.rotation.x=.055*gaitBlend+Math.max(0,actualSpeed-3.0)*.035;
+    headPivot.rotation.y=swing*.085*gaitBlend;headPivot.rotation.z=counter*.035*gaitBlend;headPivot.rotation.x=-chest.rotation.x*.72;
     for(let i=0;i<2;i++){
       const phase=(step+i*.5)%1,pose=legPose(phase,gaitBlend,stride,bob);
       legs[i].rotation.x=pose.hip;knees[i].rotation.x=pose.knee;ankles[i].rotation.x=pose.ankle;
-      const armSwing=Math.cos(phase*Math.PI*2)*.40*gaitBlend;
-      arms[i].rotation.x=armSwing;elbows[i].rotation.x=-.12-.30*gaitBlend*Math.max(0,armSwing+.4);
+      const armSwing=Math.cos(phase*Math.PI*2)*.48*gaitBlend;
+      arms[i].rotation.x=armSwing;arms[i].rotation.z=(i===0?-1:1)*(.10+.035*counter*gaitBlend);
+      elbows[i].rotation.x=-.14-.43*gaitBlend*Math.max(0,armSwing+.45);
     }
     const target=new Vector3(player.position.x,player.position.y+1.15,player.position.z);camera.target.copyFrom(Vector3.Lerp(camera.target,target,1-Math.exp(-dt*10)));
     // Gentle daylight variation, never forcing sleep or punishing the player.
-    const phase=(elapsed/480+.10)%1;const daylight=.5+.5*Math.cos((phase-.25)*Math.PI*2);const sky=Color3.Lerp(color('#526777'),color('#a9c2c6'),daylight);scene.clearColor.set(sky.r,sky.g,sky.b,1);scene.fogColor.copyFrom(sky);sun.intensity=.19+daylight*.93;hemi.intensity=.38+daylight*.30;waterTexture.uOffset=(elapsed*.003)%1;waterTexture.vOffset=(elapsed*.001)%1;
+    const phase=(elapsed/480+.10)%1;const daylight=.5+.5*Math.cos((phase-.25)*Math.PI*2);const golden=Math.max(0,1-Math.abs(daylight-.65)/.40);const sky=Color3.Lerp(color('#637987'),color('#c2d4cb'),daylight);sky.copyFrom(Color3.Lerp(sky,color('#e5c6a0'),golden*.22));scene.clearColor.set(sky.r,sky.g,sky.b,1);scene.fogColor.copyFrom(sky);scene.fogStart=19+daylight*11;scene.fogEnd=68+daylight*30;sun.intensity=.20+daylight*1.02;sun.diffuse.copyFrom(Color3.Lerp(color('#fff0d5'),color('#edbc88'),golden*.70));hemi.intensity=.40+daylight*.34;lake.update(elapsed,daylight);for(const layer of vegetation)layer.wind(elapsed);
     const label=phase<.20?'Morning':phase<.43?'Afternoon':phase<.66?'Evening':phase<.88?'Twilight':'Dawn';if(label!==lastLabel){lastLabel=label;onTime(label);}
     const tip=Math.hypot(player.position.x-hx,player.position.z-hz)<6?'Your little cottage':lakeDistance(player.position.x,player.position.z)<1.4?'Take in the lakeside view':'Explore at your own pace';if(tip!==lastTip){lastTip=tip;onTip(tip);}
-    for(let i=0;i<ripples.length;i++){ripples[i].scaling.x=.65+.35*Math.sin(elapsed*.8+i);ripples[i].position.y=LAKE.level+.018+.004*Math.sin(elapsed+i);}
     if(elapsed-lastSave>5){lastSave=elapsed;save();}
     scene.render();
   });

@@ -4,7 +4,7 @@
 
 A persistent, cozy 3D sandbox village game for desktop and mobile browsers. No mandatory quests, no endgame, no energy meter, no punishment for absence.
 
-## Current milestone: A Place to Live (0.3.0 pre-alpha — Natural movement and woodland refinement)
+## Current milestone: A Place to Live (0.4.0 pre-alpha — Atmosphere pass)
 
 This is a walkable, authored meadow prototype, not the full game. It uses original procedural tapered meshes, locally painted textures, layered vegetation and a joint-animated character; no imported asset packs. The woodland art pass introduces timber and masonry details, clustered grasses, irregular conifers and broadleaf trees, subdued daylight and textured water. The final art style is not locked. Crop growing, gathering, fishing, building, NPCs and cloud accounts are intentionally out of scope.
 
@@ -31,6 +31,8 @@ Vite produces `dist/`; import this repository into Vercel using the Vite preset,
 
 - `src/main.tsx`: React HUD and touch input.
 - `src/world.ts`: Babylon.js scene, geometry, animation and movement.
+- `src/vegetation.ts`: original painted, alpha-tested vegetation cards and wind.
+- `src/water.ts`: original depth-tinted water, planar reflections, moving normal map.
 - `src/gait.ts`: phase-based two-link inverse kinematics for articulated walking.
 - `src/art.ts`: original mesh profiles, painted textures and meadow detail.
 - `src/terrain.ts`: deterministic map rules and terrain queries.
