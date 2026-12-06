@@ -8,7 +8,9 @@ const color=(s:string)=>Color3.FromHexString(s);
 const SAVE='homewood.meadow.v1';
 type Obstacle={x:number,z:number,r:number};
 export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onTip:(s:string)=>void):World {
+  if(!Engine.isSupported())throw new Error('WebGL is unavailable. Check Chrome graphics acceleration and chrome://gpu.');
   const engine=new Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true,adaptToDeviceRatio:false});
+  try {
   const mobile=matchMedia('(pointer:coarse)').matches;
   engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/(mobile?1.25:1.6)));
   const scene=new Scene(engine);
@@ -21,7 +23,7 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
   const hemi=new HemisphericLight('sky',new Vector3(0,1,0),scene);hemi.intensity=.86;hemi.groundColor=color('#7d845f');hemi.diffuse=color('#fff4da');
   const sun=new DirectionalLight('sun',new Vector3(-.7,-1,.55),scene);sun.position=new Vector3(25,35,-25);sun.diffuse=color('#ffe0af');sun.intensity=1.55;
-  const shadows=new ShadowGenerator(mobile?512:1024,sun);shadows.usePercentageCloserFiltering=true;shadows.bias=.0008;shadows.normalBias=.035;sun.shadowMinZ=1;sun.shadowMaxZ=120;
+  const shadows=new ShadowGenerator(mobile?512:1024,sun);if(engine.webGLVersion>1)shadows.usePercentageCloserFiltering=true;else shadows.usePoissonSampling=true;shadows.bias=.0008;shadows.normalBias=.035;sun.shadowMinZ=1;sun.shadowMaxZ=120;
   const rand=rng(1957);const obstacles:Obstacle[]=[];const batches=new Map<StandardMaterial,Mesh[]>();const cast:Mesh[]=[];
   const mat=(name:string,hex:string,emissive?:string)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=color(hex);m.specularColor=new Color3(.035,.035,.035);if(emissive)m.emissiveColor=color(emissive);return m;};
   const bark=mat('bark','#896346'),leaf=[mat('leaf sage','#78965a'),mat('leaf moss','#587e4e'),mat('leaf lime','#a2b76a')],grass=[mat('grass light','#a6b96d'),mat('grass dark','#6e9356')],rock=mat('stone','#a0a6a0'),cream=mat('plaster','#f1d8aa'),wood=mat('wood','#a26b47'),trim=mat('trim','#704c35'),roof=mat('terracotta','#b9684b'),roofEdge=mat('roof edge','#914936'),glass=mat('window','#e4b468','#704827'),waterMat=mat('water','#69b4bd'),waterLine=mat('water shimmer','#b9e0d9'),flower=[mat('flower cream','#fff0c1'),mat('flower rose','#d98b87'),mat('flower lavender','#ad9dc8')],soil=mat('garden soil','#8b684e');
@@ -45,7 +47,7 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   h('front beam',trim,0,2.7,-2.11,5.05,.17,.12);h('base beam',trim,0,.43,-2.11,5.05,.18,.12);
   const angle=.55,span=3.25;for(const side of [-1,1]){const panel=h('roof',roof,side*1.4,3.51,0,span,.16,4.9);panel.rotation.z=-side*angle;const edge=h('eaves',roofEdge,side*1.4,3.48,-2.47,span,.16,.11);edge.rotation.z=-side*angle;}
   const gablePositions=[-2.48,2.7,0,2.48,2.7,0,0,4.42,0];
-  for(const z of [-2.105,2.105]){const g=new Mesh('gable',scene);const v=new VertexData();v.positions=gablePositions;v.indices=z<0?[0,1,2]:[2,1,0];const ns:number[]=[];VertexData.ComputeNormals(v.positions,v.indices,ns);v.normals=ns;v.applyToMesh(g);place(g,cream,hx,base,hz+z);}
+  for(const z of [-2.105,2.105]){const g=new Mesh('gable',scene);const v=new VertexData();v.positions=gablePositions;v.indices=z<0?[0,1,2]:[2,1,0];const ns:number[]=[];VertexData.ComputeNormals(v.positions,v.indices,ns);v.normals=ns;v.uvs=[0,0,1,0,.5,1];v.applyToMesh(g);place(g,cream,hx,base,hz+z,false,false);g.receiveShadows=true;shadows.addShadowCaster(g);}
   h('ridge',roofEdge,0,4.39,0,.23,.2,4.95);h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.75,.18,.82);
   h('door frame',trim,0,1.18,-2.16,1.06,1.94,.12);h('door',wood,0,1.18,-2.24,.88,1.75,.07);h('knob',glass,.28,1.17,-2.29,.09,.09,.07);
   for(const x of [-1.65,1.65]){h('window frame',trim,x,1.73,-2.17,.99,.91,.12);h('window',glass,x,1.73,-2.24,.79,.71,.06);h('mullion',trim,x,1.73,-2.29,.045,.76,.05);h('mullion',trim,x,1.73,-2.29,.83,.05,.05);for(const s of [-1,1])h('shutter',wood,x+s*.59,1.73,-2.21,.2,.87,.09);h('window box',wood,x,1.22,-2.37,1,.24,.32);}
@@ -66,7 +68,7 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   for(let i=0;i<(mobile?950:1800);i++){const x=(rand()-.5)*90,z=(rand()-.5)*90;if(pathDistance(x,z)<1.6||lakeDistance(x,z)<1.24||Math.abs(x-hx)<3.4&&Math.abs(z-hz)<4.5)continue;const y=heightAt(x,z);const blade=box('grass',grass[i%2],x,y+.12,z,.055,.23+rand()*.23,.055,true,false);blade.rotation.z=(rand()-.5)*.55;if(i%7===0)oval('wildflower',flower[i%3],x,y+.32,z,.17,.12,.17,true,false);}
   // Merge scenery by material, keeping shadow casters separate from tiny decoration.
   const castSet=new Set(cast);
-  for(const list of batches.values()){for(const shadow of [true,false]){const subset=list.filter(m=>castSet.has(m)===shadow);if(!subset.length)continue;const merged=Mesh.MergeMeshes(subset,true,true,undefined,false,false);if(merged){merged.isPickable=false;merged.receiveShadows=true;if(shadow)shadows.addShadowCaster(merged);}}}
+  for(const list of batches.values()){for(const shadow of [true,false]){const subset=list.filter(m=>castSet.has(m)===shadow);if(!subset.length)continue;let merged:Mesh|null=null;try{if(subset.length>1)merged=Mesh.MergeMeshes(subset,false,true,undefined,false,false);}catch(error){console.warn('Homewood: scenery batch could not be merged; keeping individual meshes',error);}if(merged){for(const original of subset)original.dispose();merged.isPickable=false;merged.receiveShadows=true;if(shadow)shadows.addShadowCaster(merged);}else{for(const original of subset){original.receiveShadows=true;if(shadow)shadows.addShadowCaster(original);}}}}
   // Original articulated low-poly avatar. Meshes are procedural, not final character art.
   const player=new TransformNode('player',scene),body=new TransformNode('body',scene);body.parent=player;
   const skin=mat('skin','#e4b88b'),shirt=mat('shirt','#729b87'),pants=mat('pants','#586b80'),shoe=mat('shoe','#745340'),hair=mat('hair','#694831'),hat=mat('hat','#d5ae6e'),eyes=mat('eyes','#39463c');
@@ -120,4 +122,5 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
     scene.render();
   });
   return {move(x,y){touchX=clamp(x,-1,1);touchY=clamp(y,-1,1);},zoom(amount){camera.radius=clamp(camera.radius+amount,6,29);},home(){teleport(SPAWN.x,SPAWN.z);save();},sound(on){return audio.set(on);},dispose(){save();window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',save);window.removeEventListener('resize',resize);document.removeEventListener('visibilitychange',visibility);audio.dispose();engine.stopRenderLoop();scene.dispose();engine.dispose();}};
+  }catch(error){engine.dispose();throw error;}
 }
