@@ -45,7 +45,7 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   h('front beam',trim,0,2.7,-2.11,5.05,.17,.12);h('base beam',trim,0,.43,-2.11,5.05,.18,.12);
   const angle=.55,span=3.25;for(const side of [-1,1]){const panel=h('roof',roof,side*1.4,3.51,0,span,.16,4.9);panel.rotation.z=-side*angle;const edge=h('eaves',roofEdge,side*1.4,3.48,-2.47,span,.16,.11);edge.rotation.z=-side*angle;}
   const gablePositions=[-2.48,2.7,0,2.48,2.7,0,0,4.42,0];
-  for(const z of [-2.105,2.105]){const g=new Mesh('gable',scene);const v=new VertexData();v.positions=gablePositions;v.indices=[0,1,2,2,1,0];const ns:number[]=[];VertexData.ComputeNormals(v.positions,v.indices,ns);v.normals=ns;v.applyToMesh(g);place(g,cream,hx,base,hz+z);}
+  for(const z of [-2.105,2.105]){const g=new Mesh('gable',scene);const v=new VertexData();v.positions=gablePositions;v.indices=z<0?[0,1,2]:[2,1,0];const ns:number[]=[];VertexData.ComputeNormals(v.positions,v.indices,ns);v.normals=ns;v.applyToMesh(g);place(g,cream,hx,base,hz+z);}
   h('ridge',roofEdge,0,4.39,0,.23,.2,4.95);h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.75,.18,.82);
   h('door frame',trim,0,1.18,-2.16,1.06,1.94,.12);h('door',wood,0,1.18,-2.24,.88,1.75,.07);h('knob',glass,.28,1.17,-2.29,.09,.09,.07);
   for(const x of [-1.65,1.65]){h('window frame',trim,x,1.73,-2.17,.99,.91,.12);h('window',glass,x,1.73,-2.24,.79,.71,.06);h('mullion',trim,x,1.73,-2.29,.045,.76,.05);h('mullion',trim,x,1.73,-2.29,.83,.05,.05);for(const s of [-1,1])h('shutter',wood,x+s*.59,1.73,-2.21,.2,.87,.09);h('window box',wood,x,1.22,-2.37,1,.24,.32);}
@@ -53,7 +53,7 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   // Cottage collision is a rectangle checked separately.
   for(let j=0;j<3;j++)for(let i=0;i<4;i++){const x=hx-5.7+i*.85,z=hz-1.5+j*.95;box('garden bed',soil,x,heightAt(x,z)+.06,z,.74,.13,.82,false,false);for(let k=0;k<2;k++)oval('garden foliage',leaf[(i+j)%3],x+(k-.5)*.22,heightAt(x,z)+.19,z,.24,.31,.24,true,false);}
   // A little lakeside dock.
-  for(let i=0;i<8;i++){const x=8.6+i*.65,z=7;box('dock plank',wood,x,.25,z,.61,.14,2.2);if(i%2===0)for(const s of [-1,1])box('dock piling',trim,x,-.15,z+s*.88,.19,1.2,.19);}
+  for(let i=0;i<12;i++){const x=6.0+i*.65,z=7;box('dock plank',wood,x,.25,z,.61,.14,2.2);if(i%2===0)for(const s of [-1,1])box('dock piling',trim,x,-.15,z+s*.88,.19,1.2,.19);}
   // Fences, trees and rocks.
   for(let i=0;i<8;i++){const x=-14+i*.8,z=-4.8;const y=heightAt(x,z);box('fence post',wood,x,y+.45,z,.14,.9,.14);if(i<7){box('fence rail',wood,x+.4,y+.58,z,.8,.11,.09);box('fence rail',wood,x+.4,y+.28,z,.8,.1,.09);}obstacles.push({x,z,r:.34});}
   function tree(x:number,z:number,size:number,pine:boolean){const y=heightAt(x,z);obstacles.push({x,z,r:.32*size});cylinder('trunk',bark,x,y+size*.75,z,size*1.5,.2*size,.37*size,7);
@@ -78,12 +78,12 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   for(const s of [-1,1]){const l=new TransformNode('hip',scene);l.parent=body;l.position.set(s*.19,.61,0);legs.push(l);part('leg',pants,0,-.23,0,.25,.48,.27,l);part('boot',shoe,0,-.47,.075,.29,.23,.42,l);const a=new TransformNode('shoulder',scene);a.parent=body;a.position.set(s*.38,1.19,0);a.rotation.z=s*.12;arms.push(a);part('arm',shirt,0,-.18,0,.22,.37,.23,a);part('hand',skin,0,-.38,0,.21,.22,.21,a);}
   function walkable(x:number,z:number){
     if(Math.abs(x)>MAP_LIMIT||Math.abs(z)>MAP_LIMIT)return false;
-    const dock=x>=8.35&&x<=13.4&&Math.abs(z-7)<.94;
+    const dock=x>=5.7&&x<=13.5&&Math.abs(z-7)<.94;
     if(!dock&&heightAt(x,z)<LAKE.level+.12)return false;
     if(Math.abs(x-hx)<2.85&&Math.abs(z-hz)<2.4)return false;
     return !obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<o.r+.25);
   }
-  function playerHeight(x:number,z:number){return x>=8.35&&x<=13.4&&Math.abs(z-7)<.94?.34:heightAt(x,z);}
+  function playerHeight(x:number,z:number){return x>=5.7&&x<=13.5&&Math.abs(z-7)<.94?.34:heightAt(x,z);}
   function teleport(x:number,z:number){player.position.set(x,playerHeight(x,z),z);camera.setTarget(new Vector3(x,player.position.y+1.1,z));}
   teleport(SPAWN.x,SPAWN.z);
   try{const data=JSON.parse(localStorage.getItem(SAVE)||'null');if(data?.version===1&&Number.isFinite(data.x)&&Number.isFinite(data.z)&&walkable(data.x,data.z))teleport(data.x,data.z);}catch{}
@@ -112,7 +112,7 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
     body.position.y=walking?Math.abs(Math.sin(step))*.055:Math.sin(elapsed*2)*.012;
     const target=new Vector3(player.position.x,player.position.y+1.15,player.position.z);camera.target.copyFrom(Vector3.Lerp(camera.target,target,1-Math.exp(-dt*10)));
     // Gentle daylight variation, never forcing sleep or punishing the player.
-    const phase=(elapsed/480+.10)%1;const daylight=.5+.5*Math.sin(phase*Math.PI*2);const sky=Color3.Lerp(color('#9daec7'),color('#d3e4d7'),daylight);scene.clearColor.set(sky.r,sky.g,sky.b,1);scene.fogColor.copyFrom(sky);sun.intensity=.45+daylight*1.0;hemi.intensity=.65+daylight*.28;
+    const phase=(elapsed/480+.10)%1;const daylight=.5+.5*Math.cos((phase-.25)*Math.PI*2);const sky=Color3.Lerp(color('#7b92b0'),color('#d3e4d7'),daylight);scene.clearColor.set(sky.r,sky.g,sky.b,1);scene.fogColor.copyFrom(sky);sun.intensity=.45+daylight*1.0;hemi.intensity=.65+daylight*.28;
     const label=phase<.20?'Morning':phase<.43?'Afternoon':phase<.66?'Evening':phase<.88?'Twilight':'Dawn';if(label!==lastLabel){lastLabel=label;onTime(label);}
     const tip=Math.hypot(player.position.x-hx,player.position.z-hz)<6?'Your little cottage':lakeDistance(player.position.x,player.position.z)<1.4?'Take in the lakeside view':'Explore at your own pace';if(tip!==lastTip){lastTip=tip;onTip(tip);}
     for(let i=0;i<ripples.length;i++){ripples[i].scaling.x=.65+.35*Math.sin(elapsed*.8+i);ripples[i].position.y=LAKE.level+.018+.004*Math.sin(elapsed+i);}
