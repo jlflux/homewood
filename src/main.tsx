@@ -24,7 +24,8 @@ function App() {
       setStatus('');
     } catch(e) {
       console.error(e);
-      setStatus('Homewood could not start. Try a browser with WebGL enabled, or reload the page.');
+      const detail=e instanceof Error?e.message:String(e);
+      setStatus('Homewood could not start: '+detail);
     }
     return () => {alive=false; world.current?.dispose();world.current=null;};
   },[]);
@@ -43,7 +44,7 @@ function App() {
   }
   return <main className={photo?'app photo':'app'}>
     <canvas ref={canvas} aria-label="Homewood 3D world" tabIndex={0}/>
-    {!ready && <div className="loading"><h1>Homewood</h1><p>{status}</p><button onClick={()=>location.reload()}>Reload</button></div>}
+    {!ready && <div className="loading"><h1>Homewood</h1><p role="alert">{status}</p><button onClick={()=>location.reload()}>Reload</button></div>}
     {ready && <>
       <header className="brand"><span className="mark">✦</span><div><h1>Homewood</h1><p>Build your own Homewood.</p></div></header>
       <div className="top-right"><div className="day"><span>☀</span><div><small>THE MEADOW</small><strong>{time}</strong></div></div><button aria-label="Controls" onClick={()=>setHelp(v=>!v)}>?</button></div>
