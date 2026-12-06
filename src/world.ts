@@ -196,10 +196,10 @@ h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.
     const actualSpeed=Math.hypot(pos.x-oldX,pos.z-oldZ)/Math.max(dt,.001);
     if(actualSpeed>.035){const yaw=Math.atan2(pos.x-oldX,pos.z-oldZ),diff=Math.atan2(Math.sin(yaw-player.rotation.y),Math.cos(yaw-player.rotation.y));player.rotation.y+=diff*(1-Math.exp(-dt*14));}
     player.position.y=playerHeight(pos.x,pos.z);
-    const cadence=1.0+Math.min(1.2,actualSpeed*.32),stride=Math.min(.34,actualSpeed*.60/(2*cadence));
+    const cadence=1.0+Math.min(1.65,actualSpeed*.45),stride=Math.min(.39,actualSpeed*.60/(2*cadence));
     gaitBlend+=(Math.min(1,actualSpeed/.9)-gaitBlend)*(1-Math.exp(-dt*10));
     if(actualSpeed>.035)step=(step+dt*cadence)%1;
-    const bob=(-.045+.026*Math.cos(step*Math.PI*4))*gaitBlend;
+    const bob=.048*(1-gaitBlend)+(-.032+.022*Math.cos(step*Math.PI*4))*gaitBlend;
     body.position.y=bob+Math.sin(elapsed*1.7)*.006*(1-gaitBlend);
     body.rotation.z=Math.sin(step*Math.PI*2)*.026*gaitBlend;
     body.rotation.y=Math.sin(step*Math.PI*2)*.045*gaitBlend;
