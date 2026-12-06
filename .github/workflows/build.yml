@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -29,15 +29,16 @@ jobs:
             const errors=[];
             page.on('pageerror',error=>errors.push(error.message));
             page.on('console',message=>{if(message.type()==='error')console.log('Browser:',message.text());});
+            for(let i=0;i<30;i++){try{if((await fetch('http://127.0.0.1:4173')).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
             await page.goto('http://127.0.0.1:4173',{waitUntil:'networkidle',timeout:60000});
             await page.locator('.brand').waitFor({state:'visible',timeout:60000}).catch(async error=>{
               throw new Error('Game failed to start: '+await page.locator('body').innerText()+'; '+errors.join('; '));
             });
             await page.waitForTimeout(1500);
             await page.keyboard.down('w');
-            await page.waitForTimeout(900);
+            await page.waitForTimeout(2500);
             await page.keyboard.up('w');
-            await page.waitForTimeout(5500);
+            await page.waitForFunction(()=>{const p=JSON.parse(localStorage.getItem('homewood.meadow.v1')||'null');return p&&Math.hypot(p.x+8,p.z+8)>.1;},{},{timeout:60000});
             const position=await page.evaluate(()=>JSON.parse(localStorage.getItem('homewood.meadow.v1')||'null'));
             if(!position || Math.hypot(position.x+8,position.z+8)<.1)throw new Error('Movement or saving failed: '+JSON.stringify(position));
             if(errors.length)throw new Error(errors.join('; '));

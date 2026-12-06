@@ -1,6 +1,7 @@
-import { ArcRotateCamera, Color3, Color4, DirectionalLight, Engine, HemisphericLight, Mesh, MeshBuilder, Scene, ShadowGenerator, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData } from '@babylonjs/core';
+import { ArcRotateCamera, Color3, Color4, DirectionalLight, Engine, HemisphericLight, Mesh, MeshBuilder, Quaternion, Scene, ShadowGenerator, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData } from '@babylonjs/core';
 import { heightAt, lakeDistance, pathDistance, MAP_LIMIT, HOME, SPAWN, LAKE, rng } from './terrain';
 import { MeadowAudio } from './audio';
+import { profile, paintedTexture, meadowDetails, type Ring } from './art';
 
 export interface World { move(x:number,y:number):void; zoom(amount:number):void; home():void; sound(on:boolean):Promise<boolean>; dispose():void; }
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -14,20 +15,24 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   const mobile=matchMedia('(pointer:coarse)').matches;
   engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/(mobile?1.25:1.6)));
   const scene=new Scene(engine);
-  scene.clearColor=new Color4(.75,.85,.84,1);
-  scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=35;scene.fogEnd=105;scene.fogColor=color('#c5dddc');
-  scene.ambientColor=color('#b4be99');
-  const camera=new ArcRotateCamera('camera',-Math.PI/2,1.0,mobile?11:14,new Vector3(SPAWN.x,1.2,SPAWN.z),scene);
+  scene.clearColor=new Color4(.64,.75,.77,1);
+  scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=43;scene.fogEnd=115;scene.fogColor=color('#aebfc2');
+  scene.ambientColor=color('#777e74');
+  const camera=new ArcRotateCamera('camera',-1.34,1.02,mobile?10:13,new Vector3(SPAWN.x,1.2,SPAWN.z),scene);
   camera.lowerRadiusLimit=6;camera.upperRadiusLimit=29;camera.lowerBetaLimit=.43;camera.upperBetaLimit=1.18;
   camera.panningSensibility=0;camera.wheelDeltaPercentage=.025;camera.pinchDeltaPercentage=.007;camera.inertia=.75;camera.minZ=.15;camera.maxZ=160;
   camera.attachControl(canvas,true);camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
-  const hemi=new HemisphericLight('sky',new Vector3(0,1,0),scene);hemi.intensity=.86;hemi.groundColor=color('#7d845f');hemi.diffuse=color('#fff4da');
-  const sun=new DirectionalLight('sun',new Vector3(-.7,-1,.55),scene);sun.position=new Vector3(25,35,-25);sun.diffuse=color('#ffe0af');sun.intensity=1.55;
-  const shadows=new ShadowGenerator(mobile?512:1024,sun);if(engine.webGLVersion>1)shadows.usePercentageCloserFiltering=true;else shadows.usePoissonSampling=true;shadows.bias=.0008;shadows.normalBias=.035;sun.shadowMinZ=1;sun.shadowMaxZ=120;
+  const hemi=new HemisphericLight('sky',new Vector3(0,1,0),scene);hemi.intensity=.55;hemi.groundColor=color('#59685c');hemi.diffuse=color('#e4ecf1');
+  const sun=new DirectionalLight('sun',new Vector3(-.7,-1,.55),scene);sun.position=new Vector3(22,34,-27);sun.diffuse=color('#ffe9d1');sun.intensity=.86;
+  const shadows=new ShadowGenerator(mobile?1024:2048,sun);if(engine.webGLVersion>1)shadows.usePercentageCloserFiltering=true;else shadows.usePoissonSampling=true;shadows.bias=.0008;shadows.normalBias=.025;shadows.darkness=.20;sun.shadowMinZ=1;sun.shadowMaxZ=120;
   const rand=rng(1957);const obstacles:Obstacle[]=[];const batches=new Map<StandardMaterial,Mesh[]>();const cast:Mesh[]=[];
   const mat=(name:string,hex:string,emissive?:string)=>{const m=new StandardMaterial(name,scene);m.diffuseColor=color(hex);m.specularColor=new Color3(.035,.035,.035);if(emissive)m.emissiveColor=color(emissive);return m;};
-  const bark=mat('bark','#896346'),leaf=[mat('leaf sage','#78965a'),mat('leaf moss','#587e4e'),mat('leaf lime','#a2b76a')],grass=[mat('grass light','#a6b96d'),mat('grass dark','#6e9356')],rock=mat('stone','#a0a6a0'),cream=mat('plaster','#f1d8aa'),wood=mat('wood','#a26b47'),trim=mat('trim','#704c35'),roof=mat('terracotta','#b9684b'),roofEdge=mat('roof edge','#914936'),glass=mat('window','#e4b468','#704827'),waterMat=mat('water','#69b4bd'),waterLine=mat('water shimmer','#b9e0d9'),flower=[mat('flower cream','#fff0c1'),mat('flower rose','#d98b87'),mat('flower lavender','#ad9dc8')],soil=mat('garden soil','#8b684e');
-  waterMat.specularColor=color('#9abbbb');waterMat.specularPower=40;
+  const bark=mat('bark','#655344'),leaf=[mat('leaf fern','#466846'),mat('leaf pine','#345642'),mat('leaf oak','#70814f'),mat('leaf canopy','#547344')],grass=[mat('grass light','#829457'),mat('grass dark','#506c42')],rock=mat('stone','#85867a'),cream=mat('plaster','#e2d3b6'),wood=mat('wood','#926d4e'),trim=mat('trim','#544435'),roof=mat('weathered terracotta','#95543e'),roofEdge=mat('roof edge','#643d33'),glass=mat('window','#d9b780','#3c2919'),waterMat=mat('water','#477f82'),waterLine=mat('water shimmer','#a8c9c3'),flower=[mat('flower cream','#e6dcc4'),mat('flower rose','#ba827b'),mat('flower lavender','#9385a4')],soil=mat('garden soil','#6c5540');
+  const texture=(m:StandardMaterial,kind:Parameters<typeof paintedTexture>[1],scale=1)=>{const tex=paintedTexture(scene,kind);tex.uScale=scale;tex.vScale=scale;m.diffuseTexture=tex;return tex;};
+  texture(bark,'bark');texture(wood,'wood');texture(trim,'wood');texture(cream,'plaster');texture(roof,'roof',2);texture(rock,'stone');texture(soil,'ground',2);
+  const waterTexture=texture(waterMat,'water',5);waterMat.specularColor=color('#708b89');waterMat.specularPower=35;waterMat.emissiveColor=color('#172d2d');
+  waterLine.alpha=.45;waterLine.disableLighting=true;
+  for(const m of [...leaf,...grass])m.backFaceCulling=false;
   function place(mesh:Mesh,m:StandardMaterial,x:number,y:number,z:number,batch=true,shadow=true){mesh.material=m;mesh.position.set(x,y,z);mesh.isPickable=false;if(batch){const list=batches.get(m)||[];list.push(mesh);batches.set(m,list);}if(shadow)cast.push(mesh);return mesh;}
   function box(n:string,m:StandardMaterial,x:number,y:number,z:number,w:number,h:number,d:number,batch=true,shadow=true){return place(MeshBuilder.CreateBox(n,{width:w,height:h,depth:d},scene),m,x,y,z,batch,shadow);}
   function oval(n:string,m:StandardMaterial,x:number,y:number,z:number,sx:number,sy:number,sz:number,batch=true,shadow=true){const mesh=place(MeshBuilder.CreateSphere(n,{diameter:1,segments:6},scene),m,x,y,z,batch,shadow);mesh.scaling.set(sx,sy,sz);return mesh;}
@@ -35,11 +40,11 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   // Sculpted landscape, with softly varying grass, sand and paths painted into the vertex colors.
   const terrain=MeshBuilder.CreateGround('meadow',{width:100,height:100,subdivisions:140,updatable:true},scene);
   const positions=terrain.getVerticesData(VertexBuffer.PositionKind)!;const indices=terrain.getIndices()!;const colors:number[]=[];const normals:number[]=[];
-  for(let i=0;i<positions.length;i+=3){const x=positions[i],z=positions[i+2];positions[i+1]=heightAt(x,z);const v=.5+.22*Math.sin(x*.45)*Math.cos(z*.27)+.07*rand();let c=Color3.Lerp(color('#829f59'),color('#b0c47b'),clamp(v,0,1));const p=pathDistance(x,z);if(p<1.4)c=Color3.Lerp(c,color('#d6bb88'),clamp((1.4-p)/.62,0,1));const l=lakeDistance(x,z);if(l>.93&&l<1.24)c=Color3.Lerp(c,color('#d4c29b'),clamp(1-Math.abs(l-1.08)/.16,0,1));colors.push(c.r,c.g,c.b,1);}
+  for(let i=0;i<positions.length;i+=3){const x=positions[i],z=positions[i+2];positions[i+1]=heightAt(x,z);const v=.5+.22*Math.sin(x*.45)*Math.cos(z*.27)+.07*rand();let c=Color3.Lerp(color('#526e40'),color('#879756'),clamp(v,0,1));const p=pathDistance(x,z);if(p<1.4)c=Color3.Lerp(c,color('#af9270'),clamp((1.4-p)/.62,0,1));const l=lakeDistance(x,z);if(l>.93&&l<1.24)c=Color3.Lerp(c,color('#a49b7b'),clamp(1-Math.abs(l-1.08)/.16,0,1));colors.push(c.r,c.g,c.b,1);}
   VertexData.ComputeNormals(positions,indices,normals);terrain.updateVerticesData(VertexBuffer.PositionKind,positions);terrain.updateVerticesData(VertexBuffer.NormalKind,normals);terrain.setVerticesData(VertexBuffer.ColorKind,colors);
-  terrain.material=mat('ground','#ffffff');terrain.receiveShadows=true;terrain.isPickable=false;
+  const groundMaterial=mat('ground','#ffffff');texture(groundMaterial,'ground',24);terrain.material=groundMaterial;terrain.receiveShadows=true;terrain.isPickable=false;
   const lake=MeshBuilder.CreateDisc('lake',{radius:1,tessellation:72,sideOrientation:Mesh.DOUBLESIDE},scene);lake.rotation.x=Math.PI/2;lake.scaling.set(LAKE.rx*1.17,LAKE.rz*1.17,1);place(lake,waterMat,LAKE.x,LAKE.level,LAKE.z,false,false);
-  const ripples:Mesh[]=[];for(let i=0;i<14;i++){const a=rand()*Math.PI*2,r=Math.sqrt(rand())*.79;const x=LAKE.x+Math.cos(a)*LAKE.rx*r,z=LAKE.z+Math.sin(a)*LAKE.rz*r;const m=box('ripple',waterLine,x,LAKE.level+.017,z,.45+rand()*1.6,.008,.045,false,false);ripples.push(m);}
+  const ripples:Mesh[]=[];for(let i=0;i<25;i++){const a=rand()*Math.PI*2,r=Math.sqrt(rand())*.79;const x=LAKE.x+Math.cos(a)*LAKE.rx*r,z=LAKE.z+Math.sin(a)*LAKE.rz*r;const m=box('ripple',waterLine,x,LAKE.level+.017,z,.45+rand()*1.6,.008,.045,false,false);ripples.push(m);}
   // Cottage faces the path. Gabled roof, exposed beams, shutters, chimney and porch.
   const hx=HOME.x,hz=HOME.z,base=heightAt(hx,hz);const h=(n:string,m:StandardMaterial,x:number,y:number,z:number,w:number,hh:number,d:number)=>box(n,m,hx+x,base+y,hz+z,w,hh,d);
   h('foundation',rock,0,.14,0,5.4,.28,4.6);h('walls',cream,0,1.48,0,5,2.5,4.2);
@@ -48,36 +53,93 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
   const angle=.55,span=3.25;for(const side of [-1,1]){const panel=h('roof',roof,side*1.4,3.51,0,span,.16,4.9);panel.rotation.z=-side*angle;const edge=h('eaves',roofEdge,side*1.4,3.48,-2.47,span,.16,.11);edge.rotation.z=-side*angle;}
   const gablePositions=[-2.48,2.7,0,2.48,2.7,0,0,4.42,0];
   for(const z of [-2.105,2.105]){const g=new Mesh('gable',scene);const v=new VertexData();v.positions=gablePositions;v.indices=z<0?[0,1,2]:[2,1,0];const ns:number[]=[];VertexData.ComputeNormals(v.positions,v.indices,ns);v.normals=ns;v.uvs=[0,0,1,0,.5,1];v.applyToMesh(g);place(g,cream,hx,base,hz+z,false,false);g.receiveShadows=true;shadows.addShadowCaster(g);}
-  h('ridge',roofEdge,0,4.39,0,.23,.2,4.95);h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.75,.18,.82);
+  h('ridge',roofEdge,0,4.39,0,.23,.2,4.95);
+  // Individual roof courses, offset ridge tiles, foundation masonry and timber siding.
+  for(const side of [-1,1])for(let row=0;row<8;row++){const x=.19+row*.36,y=4.36-x*Math.tan(angle);const tile=h('roof course',roof,side*x,y+.05,0,.47,.065,4.95);tile.rotation.z=-side*angle;}
+  for(let row=0;row<2;row++)for(let i=0;i<12;i++){const x=-2.5+i*.43+(row%2)*.1;h('foundation stone',rock,x,.09+row*.15,-2.29,.38,.13,.17);}
+  for(const side of [-1,1]){for(let i=0;i<8;i++)h('side siding',wood,side*2.51,.42+i*.29,0,.05,.055,4.2);for(let i=0;i<7;i++)h('gable timber',trim,-1.8+i*.6,2.72+(1.8-Math.abs(-1.8+i*.6))*.31,-2.12,.045,.12,.06);}
+h('chimney',rock,1.55,4.04,.65,.57,1.45,.66);h('chimney cap',trim,1.55,4.8,.65,.75,.18,.82);
   h('door frame',trim,0,1.18,-2.16,1.06,1.94,.12);h('door',wood,0,1.18,-2.24,.88,1.75,.07);h('knob',glass,.28,1.17,-2.29,.09,.09,.07);
   for(const x of [-1.65,1.65]){h('window frame',trim,x,1.73,-2.17,.99,.91,.12);h('window',glass,x,1.73,-2.24,.79,.71,.06);h('mullion',trim,x,1.73,-2.29,.045,.76,.05);h('mullion',trim,x,1.73,-2.29,.83,.05,.05);for(const s of [-1,1])h('shutter',wood,x+s*.59,1.73,-2.21,.2,.87,.09);h('window box',wood,x,1.22,-2.37,1,.24,.32);}
-  h('porch',wood,0,.18,-2.85,3.25,.28,1.35);h('step',wood,0,.09,-3.65,1.5,.18,.4);
+  h('porch',wood,0,.18,-2.85,3.25,.28,1.35);for(let i=0;i<10;i++)h('porch board',wood,-1.46+i*.325,.33,-2.85,.31,.055,1.35);
+  h('step',wood,0,.09,-3.65,1.5,.18,.4);
+  for(let i=0;i<5;i++)h('door plank seam',trim,-.33+i*.165,1.18,-2.282,.014,1.68,.014);
+  for(const side of [-1,1])for(let i=0;i<4;i++)h('window planter leaves',leaf[i%4],side*1.65-.35+i*.23,1.41,-2.4,.17,.23,.17);
+  h('lantern bracket',trim,.77,2.03,-2.24,.08,.23,.17);h('lantern',glass,.77,1.86,-2.37,.18,.28,.18);h('lantern cap',trim,.77,2.02,-2.37,.24,.06,.24);
+
   // Cottage collision is a rectangle checked separately.
   for(let j=0;j<3;j++)for(let i=0;i<4;i++){const x=hx-5.7+i*.85,z=hz-1.5+j*.95;box('garden bed',soil,x,heightAt(x,z)+.06,z,.74,.13,.82,false,false);for(let k=0;k<2;k++)oval('garden foliage',leaf[(i+j)%3],x+(k-.5)*.22,heightAt(x,z)+.19,z,.24,.31,.24,true,false);}
   // A little lakeside dock.
   for(let i=0;i<12;i++){const x=6.0+i*.65,z=7;box('dock plank',wood,x,.25,z,.61,.14,2.2);if(i%2===0)for(const s of [-1,1])box('dock piling',trim,x,-.15,z+s*.88,.19,1.2,.19);}
   // Fences, trees and rocks.
   for(let i=0;i<8;i++){const x=-14+i*.8,z=-4.8;const y=heightAt(x,z);box('fence post',wood,x,y+.45,z,.14,.9,.14);if(i<7){box('fence rail',wood,x+.4,y+.58,z,.8,.11,.09);box('fence rail',wood,x+.4,y+.28,z,.8,.1,.09);}obstacles.push({x,z,r:.34});}
-  function tree(x:number,z:number,size:number,pine:boolean){const y=heightAt(x,z);obstacles.push({x,z,r:.32*size});cylinder('trunk',bark,x,y+size*.75,z,size*1.5,.2*size,.37*size,7);
-    if(pine){for(let j=0;j<3;j++)cylinder('pine',leaf[(j+1)%3],x,y+size*(1.25+j*.63),z,size*1.25,0,size*(1.55-j*.32),9);}
-    else{for(let j=0;j<4;j++){const a=j*2.4;oval('canopy',leaf[j%3],x+Math.cos(a)*size*.32,y+size*(1.5+(j%2)*.37),z+Math.sin(a)*size*.32,size*1.35,size*1.2,size*1.3);}}
+  function shaped(n:string,m:StandardMaterial,x:number,y:number,z:number,rings:Ring[],sides=8,roughness=0,shadow=true){return place(profile(scene,n,rings,sides,Math.floor(rand()*1e8),roughness),m,x,y,z,true,shadow);}
+  function branch(x:number,y:number,z:number,dx:number,dy:number,dz:number,width:number){const direction=new Vector3(dx,dy,dz),len=direction.length(),up=Vector3.Up();direction.normalize();const axis=Vector3.Cross(up,direction);const m=cylinder('branch',bark,x+dx/2,y+dy/2,z+dz/2,len,width*.35,width,7);if(axis.lengthSquared()>.0001)m.rotationQuaternion=Quaternion.RotationAxis(axis.normalize(),Math.acos(clamp(Vector3.Dot(up,direction),-1,1)));return m;}
+  function tree(x:number,z:number,size:number,pine:boolean){const y=heightAt(x,z),s=size,lean=(rand()-.5)*s*.19;obstacles.push({x,z,r:.27*s});
+    const height=pine?s*3.1:s*2.65;
+    shaped('tapered bark trunk',bark,x,y,z,[[0,.25*s,.21*s],[s*.25,.16*s,.15*s],[s*1.1,.11*s,.1*s,lean*.45],[height,.025*s,.025*s,lean]],8,.35);
+    for(let k=0;k<3;k++){const a=k*2.094+rand()*.4;branch(x+Math.cos(a)*s*.28,y+.07,z+Math.sin(a)*s*.28,-Math.cos(a)*s*.27,s*.3,-Math.sin(a)*s*.27,s*.16);}
+    if(pine){
+      // Irregular overlapping skirts with drooping outer edges, not stacked perfect cones.
+      for(let j=0;j<6;j++){const sy=s*(.68+j*.37),r=s*(1.02-j*.13)*(1+rand()*.16),hh=s*(.88-j*.045),ox=lean*j/6+(rand()-.5)*.10*s,oz=(rand()-.5)*.13*s;
+        shaped('needle bough',leaf[j%3===0?1:3],x+ox,y+sy,z+oz,[[0,.12*r,.12*r],[hh*.11,r,r*.92],[hh*.25,r*.86,r*.80],[hh*.58,r*.46,r*.42],[hh,0,0]],10,.42);
+      }
+    }else{
+      // Forked deciduous trunk; wide, asymmetrical foliage masses with faceted irregular edges.
+      for(let j=0;j<5;j++){const a=j*2.399+rand()*.45,dx=Math.cos(a)*s*(.42+rand()*.36),dz=Math.sin(a)*s*(.42+rand()*.36),dy=s*(.65+rand()*.45);branch(x+lean*.3,y+s*1.12,z,dx,dy,dz,s*.18);
+        const r=s*(.59+rand()*.27),hh=s*(.75+rand()*.28);
+        shaped('oak foliage',leaf[j%4],x+dx,y+s*1.10+dy*.6,z+dz,[[0,.15*r,.16*r],[hh*.18,.88*r,.69*r],[hh*.44,1.14*r,.93*r],[hh*.71,.75*r,.78*r,r*.14],[hh*.93,.38*r,.33*r],[hh,0,0]],9,.55);
+      }
+      shaped('oak crown',leaf[2],x+lean,y+s*2.0,z,[[0,.22*s,.2*s],[s*.18,.8*s,.75*s],[s*.45,.65*s,.62*s],[s*.68,.33*s,.3*s],[s*.77,0,0]],10,.42);
+    }
   }
   const clear=(x:number,z:number)=>Math.hypot(x-hx,z-hz)>8&&Math.hypot(x-SPAWN.x,z-SPAWN.z)>5&&pathDistance(x,z)>2.1&&lakeDistance(x,z)>1.28;
   for(let i=0;i<230;i++){const x=(rand()-.5)*96,z=(rand()-.5)*96;if(!clear(x,z)||Math.hypot(x,z)<17&&rand()<.8)continue;if(obstacles.some(o=>Math.hypot(x-o.x,z-o.z)<2.4))continue;tree(x,z,1.0+rand()*1.8,rand()>.42);}
-  for(let i=0;i<42;i++){const x=(rand()-.5)*86,z=(rand()-.5)*86;if(!clear(x,z))continue;const s=.4+rand()*.75;oval('rock',rock,x,heightAt(x,z)+s*.2,z,s*1.2,s*.7,s);obstacles.push({x,z,r:s*.48});}
-  for(let i=0;i<(mobile?950:1800);i++){const x=(rand()-.5)*90,z=(rand()-.5)*90;if(pathDistance(x,z)<1.6||lakeDistance(x,z)<1.24||Math.abs(x-hx)<3.4&&Math.abs(z-hz)<4.5)continue;const y=heightAt(x,z);const blade=box('grass',grass[i%2],x,y+.12,z,.055,.23+rand()*.23,.055,true,false);blade.rotation.z=(rand()-.5)*.55;if(i%7===0)oval('wildflower',flower[i%3],x,y+.32,z,.17,.12,.17,true,false);}
+  for(let i=0;i<65;i++){const x=(rand()-.5)*86,z=(rand()-.5)*86;if(!clear(x,z))continue;const s=.35+rand()*.9;shaped('weathered stone',rock,x,heightAt(x,z)-.04,z,[[0,s*.55,s*.42],[s*.18,s*.68,s*.52],[s*.49,s*.44,s*.38],[s*.58,s*.20,s*.18,s*.07],[s*.61,0,0]],7,.55);obstacles.push({x,z,r:s*.50});}
+  // Clustered meadow grass. Thousands of tapered leaf blades combined in two meshes.
+  const patches:[{x:number;y:number;z:number;size:number;seed:number}[],{x:number;y:number;z:number;size:number;seed:number}[]]=[[],[]];
+  for(let i=0;i<(mobile?1800:3800);i++){
+    const near=i%3!==0;const x=near?-8+(rand()-.5)*42:(rand()-.5)*91,z=near?-4+(rand()-.5)*42:(rand()-.5)*91;
+    const y=heightAt(x,z);if(pathDistance(x,z)<1.23||lakeDistance(x,z)<1.18||(Math.abs(x-hx)<3.4&&Math.abs(z-hz)<4.5))continue;
+    const density=.45+.35*Math.sin(x*.73+Math.cos(z*.31))*Math.cos(z*.63);if(rand()>density+.18)continue;
+    const size=.16+rand()*.31;patches[i%2].push({x,y:y+.012,z,size,seed:i*193+13});
+    if(i%16===0){const stem=box('flower stem',grass[1],x,y+.15,z,.022,.30,.022,true,false);stem.rotation.z=.10;const petal=flower[i%3];for(let k=0;k<4;k++){const a=k*Math.PI/2;const m=box('wildflower petal',petal,x+Math.cos(a)*.055,y+.30,z+Math.sin(a)*.055,.085,.025,.065,true,false);m.rotation.y=-a;}box('flower centre',glass,x,y+.32,z,.055,.035,.055,true,false);}
+  }
+  for(let i=0;i<2;i++){const m=meadowDetails(scene,'meadow grass '+i,patches[i]);m.material=grass[i];m.isPickable=false;m.receiveShadows=true;}
+  // Reed beds and shoreline stones frame the lake rather than leaving a bare disc.
+  for(let i=0;i<85;i++){const a=rand()*Math.PI*2,d=1.10+rand()*.09,x=LAKE.x+Math.cos(a)*LAKE.rx*d,z=LAKE.z+Math.sin(a)*LAKE.rz*d;if(x<14&&Math.abs(z-7)<2)continue;const y=heightAt(x,z);if(y<LAKE.level-.24)continue;patches[0].push({x,y,z,size:.55+rand()*.36,seed:931+i});}
+  const reeds=meadowDetails(scene,'reeds',patches[0].slice(-85));reeds.material=grass[1];reeds.isPickable=false;
   // Merge scenery by material, keeping shadow casters separate from tiny decoration.
   const castSet=new Set(cast);
   for(const list of batches.values()){for(const shadow of [true,false]){const subset=list.filter(m=>castSet.has(m)===shadow);if(!subset.length)continue;let merged:Mesh|null=null;try{if(subset.length>1)merged=Mesh.MergeMeshes(subset,false,true,undefined,false,false);}catch(error){console.warn('Homewood: scenery batch could not be merged; keeping individual meshes',error);}if(merged){for(const original of subset)original.dispose();merged.isPickable=false;merged.receiveShadows=true;if(shadow)shadows.addShadowCaster(merged);}else{for(const original of subset){original.receiveShadows=true;if(shadow)shadows.addShadowCaster(original);}}}}
-  // Original articulated low-poly avatar. Meshes are procedural, not final character art.
+  // Tailored, tapered human silhouette; overlapping joint rings instead of floating spheres.
   const player=new TransformNode('player',scene),body=new TransformNode('body',scene);body.parent=player;
-  const skin=mat('skin','#e4b88b'),shirt=mat('shirt','#729b87'),pants=mat('pants','#586b80'),shoe=mat('shoe','#745340'),hair=mat('hair','#694831'),hat=mat('hat','#d5ae6e'),eyes=mat('eyes','#39463c');
-  function part(n:string,m:StandardMaterial,x:number,y:number,z:number,sx:number,sy:number,sz:number,parent:TransformNode=body){const p=oval(n,m,x,y,z,sx,sy,sz,false,false);p.parent=parent;shadows.addShadowCaster(p);return p;}
-  part('torso',shirt,0,.91,0,.66,.72,.42);part('head',skin,0,1.53,.02,.68,.65,.62);part('hair',hair,0,1.74,-.07,.69,.36,.59);part('nose',skin,0,1.5,.325,.11,.11,.1);for(const s of [-1,1])part('eye',eyes,s*.13,1.58,.293,.055,.075,.042);
-  part('hat brim',hat,0,1.8,.01,.88,.11,.76);part('hat crown',hat,0,1.93,-.01,.57,.28,.55);
-  part('backpack',wood,0,1.02,-.29,.43,.52,.27);
+  const skin=mat('skin','#cda07c'),shirt=mat('shirt','#627d72'),pants=mat('pants','#4d5a65'),shoe=mat('shoe','#514035'),hair=mat('hair','#4d3a30'),hat=mat('hat','#b29b6d'),eyes=mat('eyes','#352e29'),strap=mat('canvas strap','#9b805c');
+  texture(shirt,'cloth');texture(pants,'cloth');texture(hat,'cloth');
+  function garment(n:string,m:StandardMaterial,x:number,y:number,z:number,rings:Ring[],parent:TransformNode=body,sides=10){const mesh=profile(scene,n,rings,sides,41,0);mesh.material=m;mesh.parent=parent;mesh.position.set(x,y,z);mesh.isPickable=false;mesh.receiveShadows=true;shadows.addShadowCaster(mesh);return mesh;}
+  function detail(n:string,m:StandardMaterial,x:number,y:number,z:number,w:number,h:number,d:number,parent:TransformNode=body){const mesh=box(n,m,x,y,z,w,h,d,false,false);mesh.parent=parent;shadows.addShadowCaster(mesh);return mesh;}
+  garment('trousers waist',pants,0,.83,0,[[0,.23,.15],[.12,.24,.16],[.22,.21,.14]]);
+  garment('linen jacket',shirt,0,.94,0,[[0,.22,.14],[.10,.245,.16],[.33,.29,.18],[.45,.285,.155],[.50,.15,.10],[.51,.10,.085]]);
+  garment('neck',skin,0,1.40,0,[[0,.082,.075],[.19,.085,.078]],body,10);
+  garment('face',skin,0,1.49,.015,[[0,.085,.10],[.055,.14,.127],[.16,.17,.145],[.27,.165,.14],[.32,.115,.11],[.35,0,0]],body,12);
+  garment('cropped hair',hair,0,1.66,-.013,[[0,.171,.148],[.08,.181,.149],[.18,.146,.129],[.21,0,0]],body,12);
+  for(const s of [-1,1]){detail('eye',eyes,s*.062,1.664,.155,.033,.021,.014);detail('eyebrow',hair,s*.061,1.701,.151,.052,.013,.013);}
+  detail('nose',skin,0,1.625,.166,.043,.045,.048);
+  garment('felt hat brim',hat,0,1.83,0,[[0,.28,.24],[.035,.29,.25],[.055,.26,.23],[.065,.17,.14]],body,12);
+  garment('felt hat crown',hat,0,1.88,0,[[0,.175,.145],[.115,.151,.13],[.15,.11,.09],[.15,0,0]],body,12);
+  garment('hat band',trim,0,1.885,0,[[0,.178,.148],[.035,.176,.145]],body,12);
+  detail('satchel',wood,0,1.15,-.20,.30,.37,.18);detail('satchel flap',trim,0,1.30,-.28,.31,.09,.05);
+  for(const s of [-1,1])detail('backpack strap',strap,s*.16,1.25,.156,.034,.37,.026);
+  detail('belt',trim,0,.97,.14,.40,.045,.035);detail('buckle',glass,0,.97,.166,.065,.057,.026);
   const legs:TransformNode[]=[],arms:TransformNode[]=[];
-  for(const s of [-1,1]){const l=new TransformNode('hip',scene);l.parent=body;l.position.set(s*.19,.61,0);legs.push(l);part('leg',pants,0,-.23,0,.25,.48,.27,l);part('boot',shoe,0,-.47,.075,.29,.23,.42,l);const a=new TransformNode('shoulder',scene);a.parent=body;a.position.set(s*.38,1.19,0);a.rotation.z=s*.12;arms.push(a);part('arm',shirt,0,-.18,0,.22,.37,.23,a);part('hand',skin,0,-.38,0,.21,.22,.21,a);}
+  for(const s of [-1,1]){
+    const l=new TransformNode('hip',scene);l.parent=body;l.position.set(s*.126,.93,0);legs.push(l);
+    garment('trouser leg',pants,0,-.66,0,[[0,.076,.08],[.10,.086,.086],[.32,.103,.10],[.48,.117,.115],[.67,.13,.13]],l,8);
+    garment('leather boot',shoe,0,-.93,.04,[[0,.095,.15],[.055,.10,.17],[.12,.09,.15],[.26,.076,.08,0,-.04],[.30,.08,.08,0,-.04]],l,8);
+    const a=new TransformNode('shoulder',scene);a.parent=body;a.position.set(s*.27,1.34,0);a.rotation.z=s*.13;arms.push(a);
+    garment('sleeve',shirt,0,-.48,0,[[0,.066,.067],[.13,.080,.077],[.31,.102,.10],[.48,.11,.107],[.54,.055,.06]],a,9);
+    garment('hand',skin,0,-.60,0,[[0,.045,.038],[.045,.067,.059],[.14,.066,.059],[.18,.055,.05]],a,9);
+  }
   function walkable(x:number,z:number){
     if(Math.abs(x)>MAP_LIMIT||Math.abs(z)>MAP_LIMIT)return false;
     const dock=x>=5.7&&x<=13.5&&Math.abs(z-7)<.94;
@@ -114,7 +176,7 @@ export function createWorld(canvas:HTMLCanvasElement,onTime:(s:string)=>void,onT
     body.position.y=walking?Math.abs(Math.sin(step))*.055:Math.sin(elapsed*2)*.012;
     const target=new Vector3(player.position.x,player.position.y+1.15,player.position.z);camera.target.copyFrom(Vector3.Lerp(camera.target,target,1-Math.exp(-dt*10)));
     // Gentle daylight variation, never forcing sleep or punishing the player.
-    const phase=(elapsed/480+.10)%1;const daylight=.5+.5*Math.cos((phase-.25)*Math.PI*2);const sky=Color3.Lerp(color('#7b92b0'),color('#d3e4d7'),daylight);scene.clearColor.set(sky.r,sky.g,sky.b,1);scene.fogColor.copyFrom(sky);sun.intensity=.45+daylight*1.0;hemi.intensity=.65+daylight*.28;
+    const phase=(elapsed/480+.10)%1;const daylight=.5+.5*Math.cos((phase-.25)*Math.PI*2);const sky=Color3.Lerp(color('#526777'),color('#a9c2c6'),daylight);scene.clearColor.set(sky.r,sky.g,sky.b,1);scene.fogColor.copyFrom(sky);sun.intensity=.19+daylight*.78;hemi.intensity=.35+daylight*.25;waterTexture.uOffset=(elapsed*.003)%1;waterTexture.vOffset=(elapsed*.001)%1;
     const label=phase<.20?'Morning':phase<.43?'Afternoon':phase<.66?'Evening':phase<.88?'Twilight':'Dawn';if(label!==lastLabel){lastLabel=label;onTime(label);}
     const tip=Math.hypot(player.position.x-hx,player.position.z-hz)<6?'Your little cottage':lakeDistance(player.position.x,player.position.z)<1.4?'Take in the lakeside view':'Explore at your own pace';if(tip!==lastTip){lastTip=tip;onTip(tip);}
     for(let i=0;i<ripples.length;i++){ripples[i].scaling.x=.65+.35*Math.sin(elapsed*.8+i);ripples[i].position.y=LAKE.level+.018+.004*Math.sin(elapsed+i);}

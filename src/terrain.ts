@@ -7,7 +7,7 @@ export function rng(seed:number){let n=seed>>>0;return()=>{n=(Math.imul(n,166452
 export function lakeDistance(x:number,z:number){return Math.hypot((x-LAKE.x)/LAKE.rx,(z-LAKE.z)/LAKE.rz);}
 export function heightAt(x:number,z:number){
   const edge=Math.max(0,Math.hypot(x,z)-17)/30;
-  const hills=(Math.sin(x*.13)*Math.cos(z*.11)*1.3+Math.cos(z*.18)*.45)*Math.min(1,edge);
+  const hills=(Math.sin(x*.11)*Math.cos(z*.10)*3.4+Math.cos(z*.19)*1.0+1.5)*Math.min(1,edge);
   const d=lakeDistance(x,z);
   if(d<1.22){const shore=Math.max(0,Math.min(1,(d-.84)/.38));return -1.25+shore*(1.25+hills);}
   return hills;
