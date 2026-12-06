@@ -5,7 +5,7 @@ import { LAKE, heightAt, rng } from './terrain';
 export function createLake(scene:Scene,mobile:boolean){
   const material=new StandardMaterial('Willowbank water',scene);material.diffuseColor=Color3.White();material.specularColor=new Color3(.65,.72,.65);material.specularPower=95;material.emissiveColor=new Color3(.025,.045,.042);material.backFaceCulling=false;
   const normal=new DynamicTexture('procedural water normals',{width:128,height:128},scene,true,Texture.TRILINEAR_SAMPLINGMODE);
-  const ctx=normal.getContext(),im=ctx.createImageData(128,128);
+  const ctx=normal.getContext() as unknown as CanvasRenderingContext2D,im=ctx.createImageData(128,128);
   for(let y=0;y<128;y++)for(let x=0;x<128;x++){const a=x/128*Math.PI*2,b=y/128*Math.PI*2,i=(y*128+x)*4;
     const nx=.18*Math.cos(5*a+2*b)+.13*Math.cos(2*a-7*b),ny=.13*Math.cos(5*a+2*b)-.19*Math.cos(2*a-7*b);
     im.data[i]=Math.round(127+nx*127);im.data[i+1]=Math.round(127+ny*127);im.data[i+2]=Math.round(127+127*Math.sqrt(1-nx*nx-ny*ny));im.data[i+3]=255;
@@ -25,7 +25,7 @@ export function createLake(scene:Scene,mobile:boolean){
   }}
   const mesh=new Mesh('reflective lake',scene),data=new VertexData();data.positions=pos;data.uvs=uv;data.normals=norm;data.indices=ix;data.colors=colors;data.applyToMesh(mesh);mesh.material=material;mesh.isPickable=false;mesh.receiveShadows=true;
   // Soft drifting highlights: a second transparent surface with original painted linework.
-  const glint=new DynamicTexture('water glints',{width:256,height:256},scene,true,Texture.TRILINEAR_SAMPLINGMODE),gc=glint.getContext(),r=rng(45);
+  const glint=new DynamicTexture('water glints',{width:256,height:256},scene,true,Texture.TRILINEAR_SAMPLINGMODE),gc=glint.getContext() as unknown as CanvasRenderingContext2D,r=rng(45);
   gc.clearRect(0,0,256,256);
   for(let i=0;i<95;i++){const x=r()*256,y=r()*256,w=8+r()*40;gc.fillStyle='rgba(225,244,225,'+(.08+r()*.24)+')';gc.beginPath();gc.ellipse(x,y,w,0.5+r()*1.0,0,0,Math.PI*2);gc.fill();}
   glint.hasAlpha=true;glint.uScale=3;glint.vScale=3;glint.update();

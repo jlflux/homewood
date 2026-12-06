@@ -8,7 +8,7 @@ const palette=['#4c6537','#627b42','#7b914a','#91a55c','#a8b970'];
 // not modeled as isolated 3D spikes. The crossed cards are batched by species.
 function paint(scene:Scene,kind:PlantKind){
   const t=new DynamicTexture('original '+kind,{width:256,height:256},scene,true,Texture.TRILINEAR_SAMPLINGMODE);
-  const ctx=t.getContext(),r=rng(501+kind.length*192);
+  const ctx=t.getContext() as unknown as CanvasRenderingContext2D,r=rng(501+kind.length*192);
   ctx.clearRect(0,0,256,256);
   const blade=(x:number,y:number,tipX:number,tipY:number,width:number,fill:string)=>{
     const dx=tipX-x,dy=tipY-y,mag=Math.hypot(dx,dy)||1,nx=-dy/mag,ny=dx/mag;
